@@ -1,0 +1,52 @@
+name: Blueprint CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate blueprint files
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Validate YAML files
+        run: ruby -e 'require "yaml"; Dir.glob("**/*.{yaml,yml}", File::FNM_DOTMATCH).each { |file| YAML.load_file(file, aliases: true); puts "Validated #{file}" }'
+
+      - name: Check JavaScript syntax
+        run: find devices -type f -name '*.js' -print0 | xargs -0 -r -n1 node --check
+
+  dependency-scan:
+    name: Scan repository with Trivy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Scan repository
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          version: v0.77.0
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
